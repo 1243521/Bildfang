@@ -1,0 +1,42 @@
+BILDFANG - Bildschirmfotos aufnehmen, beschriften, weitergeben
+==============================================================
+
+Bildfang lebt in der Menüleiste (Kamera-Sucher-Symbol). Der Funktionsumfang
+ist an Greenshot angelehnt, als eigenständige Mac-App.
+
+TASTENKÜRZEL (änderbar in den Einstellungen)
+  ⌥⇧1  Bereich aufnehmen  (ziehen = Bereich, klicken = Fenster unter der Maus)
+  ⌥⇧2  Letzten Bereich erneut aufnehmen
+  ⌥⇧3  Fenster aufnehmen  (ganzes Fenster, auch verdeckte Teile)
+  ⌥⇧4  Vollbild aufnehmen
+  Bei der Auswahl: Pfeiltasten zielen pixelgenau (⇧ = 10 px), Esc bricht ab.
+
+NACH DER AUFNAHME (Einstellungen > Ziele, mehrere gleichzeitig möglich)
+  Editor · Zwischenablage · direkt speichern · Speichern unter · Drucken ·
+  In App öffnen · E-Mail · oder "Jedes Mal fragen" (Menü an der Maus)
+
+EDITOR
+  Werkzeuge (Taste): Auswählen V, Rechteck R, Ellipse E, Linie L, Pfeil A,
+  Freihand F, Text T, Sprechblase S, Zähler I, Hervorheben H,
+  Unkenntlich O (verpixeln/weichzeichnen), Zuschneiden C (↩ bestätigt).
+  ⇧ beim Ziehen: Quadrat/Kreis bzw. 45°-Winkel. ⌥-Ziehen dupliziert.
+  Doppelklick auf Text bearbeitet ihn, ⌘↩ oder Esc beendet die Eingabe.
+  Bild-Menü: Drehen, Größe ändern, Schlagschatten, abgerissene Kanten,
+  Rahmen, Graustufen, Farben umkehren.
+  Ablage > "Als Projekt speichern" sichert eine .bildfang-Datei, in der alle
+  Objekte bearbeitbar bleiben.
+
+INSTALLIEREN
+1. Ziehe "Bildfang" auf den Ordner "Programme" und öffne es.
+2. Beim ersten Aufnehmen fragt macOS nach "Bildschirm- und Systemaudioaufnahme".
+   Erlauben (Systemeinstellungen > Datenschutz & Sicherheit), dann Bildfang
+   neu starten.
+
+macOS sagt beim ersten Öffnen, dass die App nicht geprüft werden kann?
+  Systemeinstellungen > Datenschutz & Sicherheit > ganz unten
+  "Trotzdem öffnen" klicken. Das ist nur einmal nötig.
+
+Hinweis: Nach jedem Neubau mit build.sh will macOS die Bildschirm-
+aufnahme-Erlaubnis evtl. neu bestätigt haben (die App ist nur ad-hoc signiert).
+
+Voraussetzung: macOS 14 oder neuer, Apple Silicon oder Intel.
