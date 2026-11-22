@@ -43,12 +43,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     func registerHotKeys(showConflicts: Bool = false) {
-        let list: [(HotKeyAction, HotKey?, () -> Void)] = HotKeyAction.allCases.map { a in
-            (a, Prefs.shared.hotKey(a), { Self.run(a) })
+        var keys: [(HotKeyAction, HotKey?, () -> Void)] = []
+        var mouse: [(HotKey, () -> Void)] = []
+        for a in HotKeyAction.allCases {
+            for k in Prefs.shared.hotKeys(a) {
+                if k.isMouse { mouse.append((k, { Self.run(a) })) } else { keys.append((a, k, { Self.run(a) })) }
+            }
         }
-        let failed = HotKeyCenter.shared.register(list)
+        let failed = HotKeyCenter.shared.register(keys)
+        MouseHotKeys.shared.paused = false
+        MouseHotKeys.shared.set(mouse)
         if showConflicts && !failed.isEmpty {
-            Output.toast("Kürzel schon belegt: " + failed.map(\.title).joined(separator: ", "), url: nil)
+            Output.toast("Kürzel schon belegt: " + Set(failed.map(\.title)).sorted().joined(separator: ", "), url: nil)
         }
     }
 
@@ -70,7 +76,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 // Menü muss erst zu sein, sonst landet es in der Aufnahme
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) { Self.run(a) }
             }
-            if let k = Prefs.shared.hotKey(a) {
+            if let k = Prefs.shared.hotKeys(a).first(where: { !$0.isMouse }) {
                 item.keyEquivalent = k.key.count == 1 ? k.key.lowercased() : ""
                 item.keyEquivalentModifierMask = HotKey.cocoa(k.mods)
                 if k.key.count > 1 { item.title += "   " + k.display }

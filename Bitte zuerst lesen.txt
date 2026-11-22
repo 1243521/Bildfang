@@ -10,6 +10,17 @@ TASTENKÜRZEL (änderbar in den Einstellungen)
   ⌥⇧3  Fenster aufnehmen  (ganzes Fenster, auch verdeckte Teile)
   ⌥⇧4  Vollbild aufnehmen
   Bei der Auswahl: Pfeiltasten zielen pixelgenau (⇧ = 10 px), Esc bricht ab.
+  Pro Aktion sind mehrere Kürzel möglich (Einstellungen > Allgemein > "Weiteres Kürzel").
+
+MAUSTASTEN (z. B. Logitech MX Master)
+  Variante A (empfohlen, mit Logi Options+):
+    Options+ > Maus > gewünschte Taste > "Tastenkombination" wählen und ein
+    Bildfang-Kürzel drücken (z. B. ⌥⇧1 oder F13). Fertig, keine weitere Freigabe nötig.
+  Variante B (ohne Options+-Belegung):
+    In Bildfang auf "Weiteres Kürzel" klicken und die Maustaste über dem Feld drücken.
+    Bildfang braucht dafür die Freigabe unter Systemeinstellungen >
+    Datenschutz & Sicherheit > Bedienungshilfen. Die Taste muss in Options+
+    auf ihrer Standardfunktion stehen, sonst kommt sie bei Bildfang nicht an.
 
 NACH DER AUFNAHME (Einstellungen > Ziele, mehrere gleichzeitig möglich)
   Editor · Zwischenablage · direkt speichern · Speichern unter · Drucken ·

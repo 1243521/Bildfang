@@ -64,8 +64,16 @@ struct HotKey: Codable, Equatable {
     var keyCode: UInt32
     var mods: UInt32
     var key: String
+    /// Gesetzt, wenn das Kürzel eine Maustaste ist (2 = Mitte, 3 = Zurück, 4 = Vor …).
+    var mouseButton: Int? = nil
 
     var display: String { HotKey.symbols(mods) + key }
+    var isMouse: Bool { mouseButton != nil }
+
+    static func mouse(_ button: Int, mods: UInt32) -> HotKey {
+        let names = [2: "Mittlere Maustaste", 3: "Maustaste 4 (Zurück)", 4: "Maustaste 5 (Vor)"]
+        return HotKey(keyCode: 0, mods: mods, key: names[button] ?? "Maustaste \(button + 1)", mouseButton: button)
+    }
 
     static func symbols(_ m: UInt32) -> String {
         var s = ""
@@ -185,6 +193,17 @@ final class Prefs {
     }
     func setHotKey(_ k: HotKey?, for a: HotKeyAction) {
         d.set(k.flatMap { try? JSONEncoder().encode($0) } ?? Data(), forKey: "hk." + a.rawValue)
+    }
+
+    /// Alle Kürzel einer Aktion (Tastatur und Maus). Übernimmt das alte Einzel-Kürzel.
+    func hotKeys(_ a: HotKeyAction) -> [HotKey] {
+        if let data = d.data(forKey: "hks." + a.rawValue), let list = try? JSONDecoder().decode([HotKey].self, from: data) {
+            return list
+        }
+        return hotKey(a).map { [$0] } ?? []
+    }
+    func setHotKeys(_ list: [HotKey], for a: HotKeyAction) {
+        d.set(try? JSONEncoder().encode(list), forKey: "hks." + a.rawValue)
     }
 
     /// Löst Platzhalter wie ${YYYY} auf. ${NUM} zählt hoch.

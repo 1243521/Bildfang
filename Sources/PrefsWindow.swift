@@ -9,7 +9,7 @@ final class PrefsWindow: NSWindowController, NSWindowDelegate {
     var onClose: (() -> Void)?
 
     init() {
-        let w = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 560, height: 420), styleMask: [.titled, .closable], backing: .buffered, defer: false)
+        let w = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 600, height: 520), styleMask: [.titled, .closable], backing: .buffered, defer: false)
         w.title = "Bildfang Einstellungen"
         w.isReleasedWhenClosed = false
         super.init(window: w)
@@ -81,12 +81,15 @@ final class PrefsWindow: NSWindowController, NSWindowDelegate {
     private func general() -> NSView {
         var rows: [[NSView]] = []
         for a in HotKeyAction.allCases {
-            let f = HotKeyField(Prefs.shared.hotKey(a))
-            f.onRecording = { rec in if rec { HotKeyCenter.shared.unregisterAll() } else { self.onHotKeysChanged?() } }
-            f.onChange = { k in Prefs.shared.setHotKey(k, for: a); self.onHotKeysChanged?() }
-            rows.append([label(a.title + ":"), f])
+            let list = HotKeyList(Prefs.shared.hotKeys(a), onRecording: { rec in
+                if rec { HotKeyCenter.shared.unregisterAll(); MouseHotKeys.shared.paused = true } else { self.onHotKeysChanged?() }
+            }, onChange: { keys in
+                Prefs.shared.setHotKeys(keys, for: a)
+                self.onHotKeysChanged?()
+            })
+            rows.append([label(a.title + ":"), list])
         }
-        rows.append([NSGridCell.emptyContentView, hint("Klicke in ein Feld und drücke das neue Kürzel. ⌫ entfernt es. Eine PC-Tastatur mit Druck-Taste meldet sich am Mac meist als F13.")])
+        rows.append([NSGridCell.emptyContentView, hint("Pro Aktion sind mehrere Kürzel möglich. Klicke in ein Feld und drücke eine Taste oder eine Zusatz-Maustaste (mittlere Taste, Daumentasten) über dem Feld. ⌫ entfernt ein Kürzel. Maustasten brauchen die Freigabe unter Bedienungshilfen.")])
         let login = check("Beim Anmelden starten", SMAppService.mainApp.status == .enabled) { on in
             do { if on { try SMAppService.mainApp.register() } else { try SMAppService.mainApp.unregister() } } catch { NSLog("Autostart: \(error)") }
         }
