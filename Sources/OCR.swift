@@ -1,6 +1,7 @@
 // Texterkennung (OCR) über Apples Vision: Text aus einer Aufnahme herauskopieren.
 import AppKit
 import Vision
+import VisionKit
 
 enum OCR {
     /// Erkennt Text im Bild. Läuft im Hintergrund, Ergebnis kommt auf dem Hauptthread.
@@ -59,35 +60,36 @@ enum OCR {
         }
         return rows.map { $0.sorted { $0.0.minX < $1.0.minX }.map(\.1).joined(separator: "  ") }
     }
+}
 
-    /// Für Tastenkürzel und Ziel: erkennen, kopieren, kurz melden.
-    @MainActor
-    static func copyText(_ shot: Shot) {
-        Output.toast("Text wird erkannt …", url: nil)
-        recognize(shot.image) { text in
-            guard !text.isEmpty else {
-                Output.toast("Kein Text erkannt", url: nil)
-                return
-            }
-            NSPasteboard.general.clearContents()
-            NSPasteboard.general.setString(text, forType: .string)
-            let preview = text.count > 60 ? String(text.prefix(60)) + " …" : text
-            Output.toast("Text kopiert (\(text.count) Zeichen)\n\(preview.replacingOccurrences(of: "\n", with: " "))", url: nil) {
-                TextPanel.show(text)
-            }
-        }
+/// Live Text wie in Vorschau: Bild zeigen, Text darin markieren und kopieren.
+enum LiveText {
+    static let analyzer = ImageAnalyzer()
+
+    static func analyze(_ image: CGImage) async -> ImageAnalysis? {
+        try? await analyzer.analyze(image, orientation: .up, configuration: ImageAnalyzer.Configuration([.text]))
+    }
+
+    @MainActor static func copy(_ s: String, note: String) {
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(s, forType: .string)
+        Output.toast(note, url: nil)
     }
 }
 
-/// Fenster mit dem erkannten Text zum Nachbearbeiten und Kopieren.
+/// Kleines Fenster für ⌥⇧5 und das Ziel "Text auswählen": Text markieren, ⌘C, oder alles kopieren.
 @MainActor
-final class TextPanel: NSWindowController, NSWindowDelegate {
-    private static var open: [TextPanel] = []
-    private let textView = NSTextView()
+final class TextPicker: NSWindowController, NSWindowDelegate {
+    private static var open: [TextPicker] = []
+    private let shot: Shot
+    private let imageView = NSImageView()
+    let overlay = ImageAnalysisOverlayView()
+    private let status = NSTextField(labelWithString: "Text wird erkannt …")
+    private let copyAll = NSButton(title: "Alles kopieren", target: nil, action: nil)
     private var targets: [ClosureTarget] = []
 
-    static func show(_ text: String) {
-        let p = TextPanel(text)
+    static func show(_ shot: Shot) {
+        let p = TextPicker(shot)
         open.append(p)
         NSApp.setActivationPolicy(.regular)
         p.showWindow(nil)
@@ -96,48 +98,81 @@ final class TextPanel: NSWindowController, NSWindowDelegate {
         p.window?.makeKeyAndOrderFront(nil)
     }
 
-    init(_ text: String) {
-        let w = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 520, height: 380),
+    init(_ shot: Shot) {
+        self.shot = shot
+        let screen = NSScreen.main?.visibleFrame.size ?? NSSize(width: 1400, height: 900)
+        let img = shot.pointSize
+        let f = min(1, screen.width * 0.7 / img.width, (screen.height * 0.7 - 50) / img.height)
+        let size = NSSize(width: max(420, img.width * f), height: max(160, img.height * f) + 50)
+        let w = NSWindow(contentRect: NSRect(origin: .zero, size: size),
                          styleMask: [.titled, .closable, .resizable, .miniaturizable], backing: .buffered, defer: false)
-        w.title = "Erkannter Text"
-        w.minSize = NSSize(width: 320, height: 200)
+        w.title = "Text auswählen"
+        w.minSize = NSSize(width: 360, height: 180)
         w.isReleasedWhenClosed = false
         super.init(window: w)
         w.delegate = self
 
-        let scroll = NSTextView.scrollableTextView()
-        let tv = scroll.documentView as! NSTextView
-        tv.string = text
-        tv.font = .systemFont(ofSize: 13)
-        tv.isRichText = false
-        tv.allowsUndo = true
-        tv.textContainerInset = NSSize(width: 8, height: 8)
-        let info = NSTextField(labelWithString: "\(text.count) Zeichen, \(text.split(separator: "\n").count) Zeilen. Du kannst den Text hier noch ändern.")
-        info.textColor = .secondaryLabelColor
-        info.font = .systemFont(ofSize: 11)
-        let copy = NSButton(title: "Alles kopieren", target: nil, action: nil)
-        copy.keyEquivalent = "\r"
-        let t = ClosureTarget { [weak tv, weak w] in
-            guard let tv else { return }
-            let sel = tv.selectedRange()
-            let s = sel.length > 0 ? (tv.string as NSString).substring(with: sel) : tv.string
-            NSPasteboard.general.clearContents()
-            NSPasteboard.general.setString(s, forType: .string)
-            Output.toast(sel.length > 0 ? "Auswahl kopiert" : "Text kopiert", url: nil)
-            if sel.length == 0 { w?.performClose(nil) }
+        imageView.image = shot.nsImage
+        imageView.imageScaling = .scaleProportionallyUpOrDown
+        imageView.isEditable = false
+        overlay.trackingImageView = imageView
+        overlay.preferredInteractionTypes = .textSelection
+        overlay.autoresizingMask = [.width, .height]
+        imageView.addSubview(overlay)
+
+        status.textColor = .secondaryLabelColor
+        status.font = .systemFont(ofSize: 11)
+        status.lineBreakMode = .byTruncatingTail
+        copyAll.keyEquivalent = "\r"
+        copyAll.isEnabled = false
+        let t1 = ClosureTarget { [weak self] in self?.copyEverything() }
+        copyAll.target = t1; copyAll.action = #selector(ClosureTarget.fire)
+        let edit = NSButton(title: "Im Editor öffnen", target: nil, action: nil)
+        let t2 = ClosureTarget { [weak self] in
+            guard let self else { return }
+            EditorController.open(self.shot, file: nil)
+            self.window?.performClose(nil)
         }
-        targets.append(t)
-        copy.target = t
-        copy.action = #selector(ClosureTarget.fire)
-        let bottom = NSStackView(views: [info, NSView(), copy])
+        edit.target = t2; edit.action = #selector(ClosureTarget.fire)
+        targets = [t1, t2]
+        let bottom = NSStackView(views: [status, NSView(), edit, copyAll])
         bottom.edgeInsets = NSEdgeInsets(top: 8, left: 12, bottom: 10, right: 12)
-        let stack = NSStackView(views: [scroll, bottom])
+        status.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        let stack = NSStackView(views: [imageView, bottom])
         stack.orientation = .vertical
         stack.spacing = 0
+        imageView.setContentHuggingPriority(.defaultLow, for: .vertical)
+        imageView.setContentCompressionResistancePriority(.defaultLow, for: .vertical)
+        imageView.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         w.contentView = stack
-        w.initialFirstResponder = tv
+
+        Task { @MainActor [weak self] in
+            guard let self else { return }
+            let a = await LiveText.analyze(shot.image)
+            self.overlay.frame = self.imageView.bounds
+            self.overlay.analysis = a
+            let found = !(a?.transcript.isEmpty ?? true)
+            self.overlay.selectableItemsHighlighted = found
+            self.copyAll.isEnabled = found
+            self.status.stringValue = found ? "Text markieren und mit ⌘C kopieren, oder alles kopieren." : "Kein Text im Bild gefunden."
+        }
     }
     required init?(coder: NSCoder) { fatalError() }
+
+    private func copyEverything() {
+        guard let t = overlay.analysis?.transcript, !t.isEmpty else { return }
+        LiveText.copy(t, note: "Text kopiert (\(t.count) Zeichen)")
+        window?.performClose(nil)
+    }
+
+    /// ⌘C: markierten Text kopieren, ohne Markierung alles.
+    @objc func copy(_ sender: Any?) {
+        if overlay.hasActiveTextSelection {
+            LiveText.copy(overlay.selectedText, note: "Auswahl kopiert")
+        } else {
+            copyEverything()
+        }
+    }
 
     func windowWillClose(_ notification: Notification) {
         Self.open.removeAll { $0 === self }

@@ -62,7 +62,31 @@ enum SelfTest {
 
         var ocrText = "(OCR nicht fertig)"
         OCR.recognize(shot.image) { ocrText = $0 }
+        TextPicker.show(shot)
         DispatchQueue.main.asyncAfter(deadline: .now() + 6.0) {
+            let lt = c.canvas.liveText
+            report.append("livetext editor chars: \(lt.analysis?.transcript.count ?? -1)")
+            // Zeile 10 liegt bei y≈400 (oben links), x≈100: Text, kein Objekt
+            c.canvas.tool = .select
+            c.canvas.selection = []
+            func hit(_ p: CGPoint) -> String {
+                let inSuper = c.canvas.convert(NSPoint(x: p.x * c.canvas.zoom, y: p.y * c.canvas.zoom), to: c.canvas.superview)
+                let v = c.canvas.hitTest(inSuper)
+                return v === c.canvas ? "canvas" : (v === lt || v?.isDescendant(of: lt) == true ? "livetext" : String(describing: v))
+            }
+            report.append("hit text line 10: \(hit(CGPoint(x: 120, y: 412)))")
+            report.append("hit rect object: \(hit(CGPoint(x: 100, y: 75)))")
+            report.append("hit empty area: \(hit(CGPoint(x: 700, y: 520)))")
+            c.canvas.tool = .rect
+            report.append("hit text with rect tool: \(hit(CGPoint(x: 120, y: 412)))")
+            c.canvas.tool = .select
+            lt.selectableItemsHighlighted = true
+            snapshot(c.window!, to: out.appendingPathComponent("editor-livetext.png"))
+            if let pw = NSApp.windows.first(where: { $0.title == "Text auswählen" }) {
+                snapshot(pw, to: out.appendingPathComponent("textpicker.png"))
+                report.append("textpicker open")
+            }
+            lt.selectableItemsHighlighted = false
             report.append("ocr lines: \(ocrText.split(separator: "\n").count)\n--- ocr ---\n\(ocrText)\n---")
             snapshot(c.window!, to: out.appendingPathComponent("editor.png"))
             try? png?.write(to: out.appendingPathComponent("export.png"))

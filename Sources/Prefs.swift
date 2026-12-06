@@ -11,7 +11,7 @@ enum Dest: String, CaseIterable, Codable {
         switch self {
         case .editor: return "Im Editor öffnen"
         case .clipboard: return "In die Zwischenablage"
-        case .ocr: return "Text erkennen und kopieren"
+        case .ocr: return "Text auswählen (Live Text)"
         case .file: return "Direkt speichern"
         case .saveAs: return "Speichern unter …"
         case .print: return "Drucken …"
@@ -125,7 +125,7 @@ enum HotKeyAction: String, CaseIterable {
         case .lastRegion: return "Letzten Bereich aufnehmen"
         case .window: return "Fenster aufnehmen"
         case .fullscreen: return "Vollbild aufnehmen"
-        case .ocr: return "Text aus Bereich kopieren"
+        case .ocr: return "Text aus Bereich auswählen"
         }
     }
     var defaultKey: HotKey {

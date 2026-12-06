@@ -1,7 +1,8 @@
 // Zeichenfläche des Editors: Werkzeuge, Auswahl, Anfasser, Texteingabe, Zuschneiden.
 import AppKit
+import VisionKit
 
-final class CanvasView: NSView, NSTextViewDelegate {
+final class CanvasView: NSView, NSTextViewDelegate, ImageAnalysisOverlayViewDelegate {
     let doc: EditorDoc
     var zoom: CGFloat = 1 { didSet { updateSize(); needsDisplay = true; onStatus?() } }
     var tool: Tool = .select { didSet { if tool != oldValue { cancelCrop(); if tool != .select { selection = [] }; onTool?(); window?.invalidateCursorRects(for: self) } } }
@@ -28,11 +29,18 @@ final class CanvasView: NSView, NSTextViewDelegate {
     private var textView: NSTextView?
     private var editingID: UUID?
     var mouseModel: CGPoint?
+    /// Live Text: Text im Bild markieren wie in Vorschau (mit dem Auswahlwerkzeug über Text fahren).
+    let liveText = ImageAnalysisOverlayView()
+    private weak var analyzedImage: CGImage?
 
     init(doc: EditorDoc) {
         self.doc = doc
         super.init(frame: .zero)
         clipsToBounds = true
+        liveText.preferredInteractionTypes = .textSelection
+        liveText.delegate = self
+        liveText.autoresizingMask = [.width, .height]
+        addSubview(liveText)
         for t in Tool.allCases { templates[t] = Self.defaultTemplate(t) }
         updateSize()
         addTrackingArea(NSTrackingArea(rect: .zero, options: [.mouseMoved, .activeInKeyWindow, .inVisibleRect], owner: self))
@@ -60,12 +68,52 @@ final class CanvasView: NSView, NSTextViewDelegate {
     func updateSize() {
         let s = CGSize(width: doc.size.width * zoom, height: doc.size.height * zoom)
         setFrameSize(s)
+        liveText.frame = bounds
+        liveText.setContentsRectNeedsUpdate()
         textView.map { positionTextView($0) }
+        refreshLiveText()
     }
 
     func model(_ e: NSEvent) -> CGPoint {
         let p = convert(e.locationInWindow, from: nil)
         return CGPoint(x: p.x / zoom, y: p.y / zoom)
+    }
+
+    /// Text im Grundbild neu erkennen, wenn sich das Bild geändert hat (Zuschneiden, Drehen, Effekte).
+    func refreshLiveText() {
+        let img = doc.image
+        guard analyzedImage !== img else { return }
+        analyzedImage = img
+        liveText.analysis = nil
+        Task { @MainActor [weak self] in
+            let a = await LiveText.analyze(img)
+            guard let self, self.doc.image === img else { return }
+            let highlighted = self.liveText.selectableItemsHighlighted
+            self.liveText.analysis = a
+            self.liveText.selectableItemsHighlighted = highlighted
+        }
+    }
+
+    func contentsRect(for overlayView: ImageAnalysisOverlayView) -> CGRect { CGRect(x: 0, y: 0, width: 1, height: 1) }
+
+    func overlayView(_ overlayView: ImageAnalysisOverlayView, shouldBeginAt point: CGPoint, forAnalysisType analysisType: ImageAnalysisOverlayView.InteractionTypes) -> Bool {
+        liveTextAllowed(at: convert(point, from: overlayView))
+    }
+
+    /// Text markieren nur mit dem Auswahlwerkzeug und nicht über einem Objekt.
+    private func liveTextAllowed(at viewPoint: NSPoint) -> Bool {
+        guard tool == .select, cropRect == nil, editingID == nil else { return false }
+        let p = CGPoint(x: viewPoint.x / zoom, y: viewPoint.y / zoom)
+        return topElement(at: p) == nil && hitHandle(p) == nil
+    }
+
+    override func hitTest(_ point: NSPoint) -> NSView? {
+        let hit = super.hitTest(point)
+        guard let hit, hit === liveText || hit.isDescendant(of: liveText) else { return hit }
+        let local = convert(point, from: superview)
+        let inOverlay = liveText.convert(point, from: superview)
+        if liveTextAllowed(at: local), liveText.hasText(at: inOverlay) { return hit }
+        return self
     }
 
     var selectedElements: [Element] { doc.elements.filter { selection.contains($0.id) } }
@@ -182,6 +230,7 @@ final class CanvasView: NSView, NSTextViewDelegate {
 
     override func mouseDown(with event: NSEvent) {
         window?.makeFirstResponder(self)
+        if liveText.hasActiveTextSelection { liveText.resetSelection() }
         commitText()
         let p = model(event)
         dragCheckpointed = false

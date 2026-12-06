@@ -40,7 +40,7 @@ enum Output {
                 NSWorkspace.shared.open([url], withApplicationAt: app, configuration: NSWorkspace.OpenConfiguration())
             }
         case .ocr:
-            OCR.copyText(shot)
+            TextPicker.show(shot)
         case .mail:
             if let url = writeTemp(shot), let svc = NSSharingService(named: .composeEmail) {
                 svc.perform(withItems: [url])

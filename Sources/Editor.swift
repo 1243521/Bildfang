@@ -169,7 +169,7 @@ final class EditorController: NSWindowController, NSWindowDelegate, NSMenuItemVa
             action("square.and.arrow.down", "Speichern (⌘S)", #selector(saveDocument(_:))),
             action("square.and.arrow.down.on.square", "Speichern unter … (⇧⌘S)", #selector(saveDocumentAs(_:))),
             action("doc.on.clipboard", "Bild kopieren (⇧⌘C)", #selector(copyImage(_:))),
-            action("text.viewfinder", "Text erkennen (⇧⌘T): ganzes Bild oder aufgezogener Zuschneide-Bereich", #selector(recognizeText(_:))),
+            action("text.viewfinder", "Text im Bild hervorheben (⇧⌘T). Text markieren geht immer mit dem Auswahlwerkzeug, kopieren mit ⌘C.", #selector(recognizeText(_:))),
             action("printer", "Drucken … (⌘P)", #selector(printDocument(_:))),
             action("envelope", "Per E-Mail senden", #selector(mailImage(_:))),
             action("arrow.up.forward.app", "In App öffnen", #selector(openInApp(_:))),
@@ -518,17 +518,20 @@ final class EditorController: NSWindowController, NSWindowDelegate, NSMenuItemVa
     }
 
     @objc func copyImage(_ sender: Any?) { canvas.commitText(); Output.copy(doc.shot()); Output.toast("Bild kopiert", url: nil) }
+    /// Wie der Live-Text-Knopf in Vorschau: allen erkannten Text hervorheben.
     @objc func recognizeText(_ sender: Any?) {
         canvas.commitText()
-        var img = doc.render()
-        // Ist ein Zuschneide-Bereich aufgezogen, nur diesen lesen
-        if let c = canvas.cropRect {
-            let px = CGRect(x: c.minX * doc.scale, y: c.minY * doc.scale, width: c.width * doc.scale, height: c.height * doc.scale).integral
-            if let part = img.cropping(to: px) { img = part }
+        canvas.tool = .select
+        guard let a = canvas.liveText.analysis, !a.transcript.isEmpty else {
+            Output.toast(canvas.liveText.analysis == nil ? "Text wird noch erkannt …" : "Kein Text im Bild gefunden", url: nil)
+            return
         }
-        OCR.recognize(img) { text in
-            if text.isEmpty { Output.toast("Kein Text erkannt", url: nil) } else { TextPanel.show(text) }
-        }
+        canvas.liveText.selectableItemsHighlighted.toggle()
+        window?.makeFirstResponder(canvas)
+    }
+    @objc func copyAllText(_ sender: Any?) {
+        guard let t = canvas.liveText.analysis?.transcript, !t.isEmpty else { Output.toast("Kein Text im Bild gefunden", url: nil); return }
+        LiveText.copy(t, note: "Text kopiert (\(t.count) Zeichen)")
     }
     @objc func printDocument(_ sender: Any?) { canvas.commitText(); Output.printImage(doc.shot(), window: window) }
     @objc func mailImage(_ sender: Any?) { canvas.commitText(); Output.run(.mail, doc.shot(), window: window) }
@@ -555,6 +558,10 @@ final class EditorController: NSWindowController, NSWindowDelegate, NSMenuItemVa
     private static let elementType = NSPasteboard.PasteboardType("local.bildfang.elements")
 
     @objc func copy(_ sender: Any?) {
+        if canvas.liveText.hasActiveTextSelection {
+            LiveText.copy(canvas.liveText.selectedText, note: "Text kopiert")
+            return
+        }
         let sel = canvas.selectedElements
         guard !sel.isEmpty else { copyImage(sender); return }
         let pb = NSPasteboard.general
