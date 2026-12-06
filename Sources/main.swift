@@ -21,7 +21,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let menu = NSMenu()
         menu.delegate = self
         statusItem.menu = menu
-        if SelfTest.runIfRequested() { return }
+        if SelfTest.runIfRequested() || CopyTest.runIfRequested() { return }
         registerHotKeys(showConflicts: true)
         OCR.warmUp()
 

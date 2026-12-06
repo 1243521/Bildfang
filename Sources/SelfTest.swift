@@ -70,15 +70,16 @@ enum SelfTest {
             c.canvas.tool = .select
             c.canvas.selection = []
             func hit(_ p: CGPoint) -> String {
-                let inSuper = c.canvas.convert(NSPoint(x: p.x * c.canvas.zoom, y: p.y * c.canvas.zoom), to: c.canvas.superview)
-                let v = c.canvas.hitTest(inSuper)
+                let root = c.window!.contentView!.superview!
+                let inRoot = root.convert(c.canvas.convert(NSPoint(x: p.x * c.canvas.zoom, y: p.y * c.canvas.zoom), to: nil), from: nil)
+                let v = root.hitTest(inRoot)
                 return v === c.canvas ? "canvas" : (v === lt || v?.isDescendant(of: lt) == true ? "livetext" : String(describing: v))
             }
-            report.append("hit text line 10: \(hit(CGPoint(x: 120, y: 412)))")
+            report.append("hit text line 10: \(hit(CGPoint(x: 120, y: 389)))")
             report.append("hit rect object: \(hit(CGPoint(x: 100, y: 75)))")
             report.append("hit empty area: \(hit(CGPoint(x: 700, y: 520)))")
             c.canvas.tool = .rect
-            report.append("hit text with rect tool: \(hit(CGPoint(x: 120, y: 412)))")
+            report.append("hit text with rect tool: \(hit(CGPoint(x: 120, y: 389)))")
             c.canvas.tool = .select
             lt.selectableItemsHighlighted = true
             snapshot(c.window!, to: out.appendingPathComponent("editor-livetext.png"))

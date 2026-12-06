@@ -2,6 +2,28 @@
 import AppKit
 import UniformTypeIdentifiers
 
+/// Eigene Ebene über der Scroll-Ansicht für Live Text. VisionKit rechnet Mauspositionen falsch,
+/// sobald das Overlay in einer gespiegelten Ansicht steckt (die Zeichenfläche ist gespiegelt).
+/// Klicks, die nicht auf Bildtext gehen, fallen zur Zeichenfläche durch.
+final class LiveTextLayer: NSView {
+    weak var canvas: CanvasView?
+    override func hitTest(_ point: NSPoint) -> NSView? {
+        let type = NSApp.currentEvent?.type
+        // Scrollen und Zoomen gehen immer an die Zeichenfläche
+        guard let canvas, type != .scrollWheel, type != .magnify, type != .smartMagnify else { return nil }
+        guard let hit = super.hitTest(point), hit !== self, hit !== canvas.liveTextTracker else { return nil }
+        let lt = canvas.liveText
+        // hasText(at:) erwartet die Position von oben gemessen, auch wenn das Overlay nicht gespiegelt ist
+        var inOverlay = lt.convert(point, from: superview)
+        if !lt.isFlipped { inOverlay.y = lt.bounds.height - inOverlay.y }
+        let inCanvas = canvas.convert(point, from: superview)
+        if canvas.liveTextAllowed(at: inCanvas), lt.hasText(at: inOverlay) || (type == .rightMouseDown && lt.hasActiveTextSelection) {
+            return hit
+        }
+        return nil
+    }
+}
+
 final class CenteringClipView: NSClipView {
     override func constrainBoundsRect(_ proposed: NSRect) -> NSRect {
         var r = super.constrainBoundsRect(proposed)
@@ -19,6 +41,7 @@ final class EditorController: NSWindowController, NSWindowDelegate, NSMenuItemVa
     let doc: EditorDoc
     let canvas: CanvasView
     private let scroll = NSScrollView()
+    private let liveTextLayer = LiveTextLayer()
     private var toolButtons: [Tool: NSButton] = [:]
     private let status = NSTextField(labelWithString: "")
     private var targets: [ClosureTarget] = []
@@ -112,7 +135,7 @@ final class EditorController: NSWindowController, NSWindowDelegate, NSMenuItemVa
         let screen = NSScreen.main?.visibleFrame ?? NSRect(x: 0, y: 0, width: 1400, height: 900)
         let want = NSSize(width: min(max(doc.size.width + 120, 760), screen.width * 0.9),
                           height: min(max(doc.size.height + 130, 480), screen.height * 0.9))
-        let w = NSWindow(contentRect: NSRect(origin: .zero, size: want),
+        let w = CopyWindow(contentRect: NSRect(origin: .zero, size: want),
                          styleMask: [.titled, .closable, .miniaturizable, .resizable], backing: .buffered, defer: false)
         w.minSize = NSSize(width: 640, height: 360)
         w.isReleasedWhenClosed = false
@@ -120,6 +143,12 @@ final class EditorController: NSWindowController, NSWindowDelegate, NSMenuItemVa
         super.init(window: w)
         w.delegate = self
         build()
+        // Markierter Bildtext hat bei ⌘C Vorrang vor Objekten und Bild
+        w.copyHandler = { [weak self] in
+            guard let lt = self?.canvas.liveText, lt.hasActiveTextSelection, !lt.selectedText.isEmpty else { return false }
+            LiveText.copy(lt.selectedText, note: "Text kopiert")
+            return true
+        }
         doc.onChange = { [weak self] in self?.docChanged() }
         canvas.onSelection = { [weak self] in self?.refreshBar() }
         canvas.onTool = { [weak self] in self?.refreshTools(); self?.refreshBar() }
@@ -286,10 +315,27 @@ final class EditorController: NSWindowController, NSWindowDelegate, NSMenuItemVa
             NSLayoutConstraint.activate([v.leadingAnchor.constraint(equalTo: box.leadingAnchor), v.topAnchor.constraint(equalTo: box.topAnchor),
                                          v.trailingAnchor.constraint(lessThanOrEqualTo: box.trailingAnchor), v.bottomAnchor.constraint(lessThanOrEqualTo: box.bottomAnchor)])
         }
+        liveTextLayer.canvas = canvas
+        liveTextLayer.clipsToBounds = true
+        let tracker = canvas.liveTextTracker
+        tracker.imageScaling = .scaleAxesIndependently
+        tracker.isEditable = false
+        liveTextLayer.addSubview(tracker)
+        canvas.liveText.autoresizingMask = [.width, .height]
+        tracker.addSubview(canvas.liveText)
+        canvas.liveText.trackingImageView = tracker
+        scroll.contentView.postsBoundsChangedNotifications = true
+        for (name, obj) in [(NSView.boundsDidChangeNotification, scroll.contentView as NSView),
+                            (NSView.frameDidChangeNotification, canvas as NSView),
+                            (NSView.frameDidChangeNotification, liveTextLayer as NSView)] {
+            NotificationCenter.default.addObserver(forName: name, object: obj, queue: .main) { [weak self] _ in
+                MainActor.assumeIsolated { self?.syncLiveText() }
+            }
+        }
         let topLine = NSBox(); topLine.boxType = .separator
         let leftLine = NSBox(); leftLine.boxType = .separator
         let bottomLine = NSBox(); bottomLine.boxType = .separator
-        for v in [topBox, leftBox, scroll, bottom, topLine, leftLine, bottomLine] as [NSView] {
+        for v in [topBox, leftBox, scroll, liveTextLayer, bottom, topLine, leftLine, bottomLine] as [NSView] {
             v.translatesAutoresizingMaskIntoConstraints = false
             content.addSubview(v)
         }
@@ -312,6 +358,10 @@ final class EditorController: NSWindowController, NSWindowDelegate, NSMenuItemVa
             scroll.leadingAnchor.constraint(equalTo: leftLine.trailingAnchor),
             scroll.trailingAnchor.constraint(equalTo: content.trailingAnchor),
             scroll.bottomAnchor.constraint(equalTo: bottomLine.topAnchor),
+            liveTextLayer.topAnchor.constraint(equalTo: scroll.topAnchor),
+            liveTextLayer.leadingAnchor.constraint(equalTo: scroll.leadingAnchor),
+            liveTextLayer.trailingAnchor.constraint(equalTo: scroll.trailingAnchor),
+            liveTextLayer.bottomAnchor.constraint(equalTo: scroll.bottomAnchor),
             bottomLine.leadingAnchor.constraint(equalTo: content.leadingAnchor),
             bottomLine.trailingAnchor.constraint(equalTo: content.trailingAnchor),
             bottomLine.bottomAnchor.constraint(equalTo: bottom.topAnchor),
@@ -319,6 +369,14 @@ final class EditorController: NSWindowController, NSWindowDelegate, NSMenuItemVa
             bottom.trailingAnchor.constraint(equalTo: content.trailingAnchor),
             bottom.bottomAnchor.constraint(equalTo: content.bottomAnchor),
         ])
+    }
+
+    /// Overlay deckungsgleich über das Bild legen (nach Scrollen, Zoomen, Fenstergröße).
+    private func syncLiveText() {
+        let r = liveTextLayer.convert(canvas.bounds, from: canvas)
+        canvas.liveTextTracker.frame = r
+        canvas.liveText.frame = canvas.liveTextTracker.bounds
+        canvas.liveText.setContentsRectNeedsUpdate()
     }
 
     private func spacer(_ h: CGFloat) -> NSView {

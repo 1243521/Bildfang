@@ -62,6 +62,17 @@ enum OCR {
     }
 }
 
+/// Fenster, das ⌘C abfängt, bevor VisionKit-Ansichten es schlucken.
+final class CopyWindow: NSWindow {
+    /// Liefert true, wenn ⌘C erledigt ist.
+    var copyHandler: (() -> Bool)?
+    override func performKeyEquivalent(with event: NSEvent) -> Bool {
+        let mods = event.modifierFlags.intersection([.command, .option, .control, .shift])
+        if mods == .command, event.charactersIgnoringModifiers?.lowercased() == "c", copyHandler?() == true { return true }
+        return super.performKeyEquivalent(with: event)
+    }
+}
+
 /// Live Text wie in Vorschau: Bild zeigen, Text darin markieren und kopieren.
 enum LiveText {
     static let analyzer = ImageAnalyzer()
@@ -104,7 +115,7 @@ final class TextPicker: NSWindowController, NSWindowDelegate {
         let img = shot.pointSize
         let f = min(1, screen.width * 0.7 / img.width, (screen.height * 0.7 - 50) / img.height)
         let size = NSSize(width: max(420, img.width * f), height: max(160, img.height * f) + 50)
-        let w = NSWindow(contentRect: NSRect(origin: .zero, size: size),
+        let w = CopyWindow(contentRect: NSRect(origin: .zero, size: size),
                          styleMask: [.titled, .closable, .resizable, .miniaturizable], backing: .buffered, defer: false)
         w.title = "Text auswählen"
         w.minSize = NSSize(width: 360, height: 180)
@@ -126,7 +137,7 @@ final class TextPicker: NSWindowController, NSWindowDelegate {
         status.lineBreakMode = .byTruncatingTail
         copyAll.keyEquivalent = "\r"
         copyAll.isEnabled = false
-        let t1 = ClosureTarget { [weak self] in self?.copyEverything() }
+        let t1 = ClosureTarget { [weak self] in self?.copyEverything(close: true) }
         copyAll.target = t1; copyAll.action = #selector(ClosureTarget.fire)
         let edit = NSButton(title: "Im Editor öffnen", target: nil, action: nil)
         let t2 = ClosureTarget { [weak self] in
@@ -146,6 +157,7 @@ final class TextPicker: NSWindowController, NSWindowDelegate {
         imageView.setContentCompressionResistancePriority(.defaultLow, for: .vertical)
         imageView.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         w.contentView = stack
+        w.copyHandler = { [weak self] in self?.copy(nil); return true }
 
         Task { @MainActor [weak self] in
             guard let self else { return }
@@ -161,10 +173,10 @@ final class TextPicker: NSWindowController, NSWindowDelegate {
     }
     required init?(coder: NSCoder) { fatalError() }
 
-    private func copyEverything() {
+    private func copyEverything(close: Bool) {
         guard let t = overlay.analysis?.transcript, !t.isEmpty else { return }
         LiveText.copy(t, note: "Text kopiert (\(t.count) Zeichen)")
-        window?.performClose(nil)
+        if close { window?.performClose(nil) }
     }
 
     /// ⌘C: markierten Text kopieren, ohne Markierung alles.
@@ -172,7 +184,7 @@ final class TextPicker: NSWindowController, NSWindowDelegate {
         if overlay.hasActiveTextSelection {
             LiveText.copy(overlay.selectedText, note: "Auswahl kopiert")
         } else {
-            copyEverything()
+            copyEverything(close: false)
         }
     }
 

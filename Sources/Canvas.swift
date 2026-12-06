@@ -31,6 +31,8 @@ final class CanvasView: NSView, NSTextViewDelegate, ImageAnalysisOverlayViewDele
     var mouseModel: CGPoint?
     /// Live Text: Text im Bild markieren wie in Vorschau (mit dem Auswahlwerkzeug über Text fahren).
     let liveText = ImageAnalysisOverlayView()
+    /// Unsichtbare Bildansicht, an der VisionKit seine Geometrie ausrichtet (wie im Textfenster).
+    let liveTextTracker = NSImageView()
     private weak var analyzedImage: CGImage?
 
     init(doc: EditorDoc) {
@@ -40,8 +42,6 @@ final class CanvasView: NSView, NSTextViewDelegate, ImageAnalysisOverlayViewDele
         liveText.preferredInteractionTypes = .textSelection
         liveText.isSupplementaryInterfaceHidden = true   // kein Live-Text-Knopf, Hervorheben läuft über ⇧⌘T
         liveText.delegate = self
-        liveText.autoresizingMask = [.width, .height]
-        addSubview(liveText)
         for t in Tool.allCases { templates[t] = Self.defaultTemplate(t) }
         updateSize()
         addTrackingArea(NSTrackingArea(rect: .zero, options: [.mouseMoved, .activeInKeyWindow, .inVisibleRect], owner: self))
@@ -69,8 +69,6 @@ final class CanvasView: NSView, NSTextViewDelegate, ImageAnalysisOverlayViewDele
     func updateSize() {
         let s = CGSize(width: doc.size.width * zoom, height: doc.size.height * zoom)
         setFrameSize(s)
-        liveText.frame = bounds
-        liveText.setContentsRectNeedsUpdate()
         textView.map { positionTextView($0) }
         refreshLiveText()
     }
@@ -86,6 +84,8 @@ final class CanvasView: NSView, NSTextViewDelegate, ImageAnalysisOverlayViewDele
         guard analyzedImage !== img else { return }
         analyzedImage = img
         liveText.analysis = nil
+        // Durchsichtiges Bild in Bildgröße: VisionKit braucht nur die Maße, gezeichnet wird nichts
+        liveTextTracker.image = NSImage(size: doc.size, flipped: false) { _ in true }
         Task { @MainActor [weak self] in
             let a = await LiveText.analyze(img)
             guard let self, self.doc.image === img else { return }
@@ -96,26 +96,16 @@ final class CanvasView: NSView, NSTextViewDelegate, ImageAnalysisOverlayViewDele
         }
     }
 
-    func contentsRect(for overlayView: ImageAnalysisOverlayView) -> CGRect { CGRect(x: 0, y: 0, width: 1, height: 1) }
 
     func overlayView(_ overlayView: ImageAnalysisOverlayView, shouldBeginAt point: CGPoint, forAnalysisType analysisType: ImageAnalysisOverlayView.InteractionTypes) -> Bool {
         liveTextAllowed(at: convert(point, from: overlayView))
     }
 
     /// Text markieren nur mit dem Auswahlwerkzeug und nicht über einem Objekt.
-    private func liveTextAllowed(at viewPoint: NSPoint) -> Bool {
+    func liveTextAllowed(at viewPoint: NSPoint) -> Bool {
         guard tool == .select, cropRect == nil, editingID == nil else { return false }
         let p = CGPoint(x: viewPoint.x / zoom, y: viewPoint.y / zoom)
         return topElement(at: p) == nil && hitHandle(p) == nil
-    }
-
-    override func hitTest(_ point: NSPoint) -> NSView? {
-        let hit = super.hitTest(point)
-        guard let hit, hit === liveText || hit.isDescendant(of: liveText) else { return hit }
-        let local = convert(point, from: superview)
-        let inOverlay = liveText.convert(point, from: superview)
-        if liveTextAllowed(at: local), liveText.hasText(at: inOverlay) { return hit }
-        return self
     }
 
     var selectedElements: [Element] { doc.elements.filter { selection.contains($0.id) } }
