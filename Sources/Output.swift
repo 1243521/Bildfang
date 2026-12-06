@@ -39,6 +39,8 @@ enum Output {
                 let app = URL(fileURLWithPath: Prefs.shared.externalApp)
                 NSWorkspace.shared.open([url], withApplicationAt: app, configuration: NSWorkspace.OpenConfiguration())
             }
+        case .ocr:
+            OCR.copyText(shot)
         case .mail:
             if let url = writeTemp(shot), let svc = NSSharingService(named: .composeEmail) {
                 svc.perform(withItems: [url])
@@ -205,13 +207,15 @@ enum Output {
 
     private static var toastPanel: NSPanel?
 
-    static func toast(_ text: String, url: URL?) {
+    static func toast(_ text: String, url: URL?, onClick: (() -> Void)? = nil) {
         guard Prefs.shared.notify else { return }
         toastPanel?.orderOut(nil)
-        let label = NSTextField(labelWithString: text + (url != nil ? "\nKlicken zum Zeigen im Finder" : ""))
+        let label = NSTextField(labelWithString: text + (url != nil ? "\nKlicken zum Zeigen im Finder" : (onClick != nil ? "\nKlicken zum Anzeigen" : "")))
         label.font = .systemFont(ofSize: 12, weight: .medium)
         label.textColor = .labelColor
-        label.maximumNumberOfLines = 2
+        label.maximumNumberOfLines = 3
+        label.lineBreakMode = .byTruncatingTail
+        label.preferredMaxLayoutWidth = 388
         let size = label.fittingSize
         let w = min(max(size.width + 32, 220), 420), h = size.height + 24
         guard let screen = NSScreen.main else { return }
@@ -228,6 +232,7 @@ enum Output {
         fx.layer?.cornerRadius = 12
         fx.onClick = {
             if let url { NSWorkspace.shared.activateFileViewerSelecting([url]) }
+            onClick?()
             panel.orderOut(nil)
         }
         label.frame = NSRect(x: 16, y: 12, width: w - 32, height: size.height)
@@ -237,7 +242,7 @@ enum Output {
         panel.orderFrontRegardless()
         NSAnimationContext.runAnimationGroup { $0.duration = 0.2; panel.animator().alphaValue = 1 }
         toastPanel = panel
-        DispatchQueue.main.asyncAfter(deadline: .now() + 3.5) {
+        DispatchQueue.main.asyncAfter(deadline: .now() + (onClick != nil ? 6 : 3.5)) {
             guard toastPanel === panel else { return }
             NSAnimationContext.runAnimationGroup({ $0.duration = 0.4; panel.animator().alphaValue = 0 }) {
                 panel.orderOut(nil)

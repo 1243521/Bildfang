@@ -9,6 +9,7 @@ TASTENKÜRZEL (änderbar in den Einstellungen)
   ⌥⇧2  Letzten Bereich erneut aufnehmen
   ⌥⇧3  Fenster aufnehmen  (ganzes Fenster, auch verdeckte Teile)
   ⌥⇧4  Vollbild aufnehmen
+  ⌥⇧5  Text aus Bereich kopieren (Texterkennung, Deutsch und Englisch)
   Bei der Auswahl: Pfeiltasten zielen pixelgenau (⇧ = 10 px), Esc bricht ab.
   Pro Aktion sind mehrere Kürzel möglich (Einstellungen > Allgemein > "Weiteres Kürzel").
 
@@ -32,6 +33,8 @@ EDITOR
   Unkenntlich O (verpixeln/weichzeichnen), Zuschneiden C (↩ bestätigt).
   ⇧ beim Ziehen: Quadrat/Kreis bzw. 45°-Winkel. ⌥-Ziehen dupliziert.
   Doppelklick auf Text bearbeitet ihn, ⌘↩ oder Esc beendet die Eingabe.
+  Text erkennen (⇧⌘T oder Knopf oben): liest den Text aus dem ganzen Bild oder,
+  wenn mit dem Zuschneide-Werkzeug ein Bereich aufgezogen ist, nur aus diesem.
   Bild-Menü: Drehen, Größe ändern, Schlagschatten, abgerissene Kanten,
   Rahmen, Graustufen, Farben umkehren.
   Ablage > "Als Projekt speichern" sichert eine .bildfang-Datei, in der alle
@@ -47,7 +50,9 @@ macOS sagt beim ersten Öffnen, dass die App nicht geprüft werden kann?
   Systemeinstellungen > Datenschutz & Sicherheit > ganz unten
   "Trotzdem öffnen" klicken. Das ist nur einmal nötig.
 
-Hinweis: Nach jedem Neubau mit build.sh will macOS die Bildschirm-
-aufnahme-Erlaubnis evtl. neu bestätigt haben (die App ist nur ad-hoc signiert).
+Die App ist mit einem Apple-Development-Zertifikat signiert. Dadurch bleiben die
+Freigaben (Bildschirmaufnahme, Bedienungshilfen) auch nach einem Neubau erhalten.
+Auf anderen Macs zeigt macOS trotzdem die Warnung oben, weil die App nicht
+notarisiert ist (dafür braucht es ein kostenpflichtiges Developer-ID-Zertifikat).
 
 Voraussetzung: macOS 14 oder neuer, Apple Silicon oder Intel.

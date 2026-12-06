@@ -14,7 +14,9 @@ rm build/Bildfang-arm64 build/Bildfang-x86_64
 strip -x "$APP/Contents/MacOS/Bildfang"
 cp Info.plist "$APP/Contents/Info.plist"
 cp Icon/AppIcon.icns "$APP/Contents/Resources/"
-codesign --force --sign - --identifier local.bildfang "$APP"
+ID=$(security find-identity -v -p codesigning | awk -F'"' '/Apple Development/{print $2; exit}')
+codesign --force --sign "${ID:--}" --identifier local.bildfang "$APP"   # festes Zertifikat: Freigaben bleiben nach Neubau erhalten
+echo "Signiert mit: ${ID:-ad-hoc}"
 
 # DMG: App + Verknüpfung zum Programme-Ordner + Anleitung
 STAGE=build/dmg

@@ -60,7 +60,10 @@ enum SelfTest {
         report.append("canvas frame: \(c.canvas.frame) zoom \(c.canvas.zoom) doc \(c.doc.size) clip \(c.canvas.superview!.bounds)")
         report.append("pattern: " + Prefs.shared.resolve(pattern: Prefs.shared.filePattern, title: "Test"))
 
-        DispatchQueue.main.asyncAfter(deadline: .now() + 1.0) {
+        var ocrText = "(OCR nicht fertig)"
+        OCR.recognize(shot.image) { ocrText = $0 }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 6.0) {
+            report.append("ocr lines: \(ocrText.split(separator: "\n").count)\n--- ocr ---\n\(ocrText)\n---")
             snapshot(c.window!, to: out.appendingPathComponent("editor.png"))
             try? png?.write(to: out.appendingPathComponent("export.png"))
             let d2 = EditorDoc(shot: shot); d2.elements = els

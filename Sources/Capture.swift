@@ -24,7 +24,7 @@ struct WinInfo {
     let title: String
 }
 
-enum CaptureMode { case region, lastRegion, window, fullscreen }
+enum CaptureMode { case region, lastRegion, window, fullscreen, ocr }
 
 enum CaptureError: Error { case noDisplay }
 
@@ -70,7 +70,7 @@ final class Capturer {
                 } else {
                     await select(.region, frozen: frozen, content: content)
                 }
-            case .region, .window:
+            case .region, .window, .ocr:
                 await select(mode, frozen: frozen, content: content)
             }
         } catch {
@@ -91,9 +91,11 @@ final class Capturer {
         case .cancel:
             return
         case .rect(let r):
+            if mode == .ocr { if let s = compose(r, frozen) { OCR.copyText(s) }; return }
             Prefs.shared.lastRegion = r
             finish(compose(r, frozen), title: Self.frontAppName())
         case .window(let w):
+            if mode == .ocr { if let s = compose(w.frame, frozen) { OCR.copyText(s) }; return }
             Prefs.shared.lastRegion = w.frame
             if mode == .window, let img = try? await captureWindow(w, content: content) {
                 finish(Shot(image: img.0, scale: img.1, title: w.title))

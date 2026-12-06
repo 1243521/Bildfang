@@ -169,6 +169,7 @@ final class EditorController: NSWindowController, NSWindowDelegate, NSMenuItemVa
             action("square.and.arrow.down", "Speichern (⌘S)", #selector(saveDocument(_:))),
             action("square.and.arrow.down.on.square", "Speichern unter … (⇧⌘S)", #selector(saveDocumentAs(_:))),
             action("doc.on.clipboard", "Bild kopieren (⇧⌘C)", #selector(copyImage(_:))),
+            action("text.viewfinder", "Text erkennen (⇧⌘T): ganzes Bild oder aufgezogener Zuschneide-Bereich", #selector(recognizeText(_:))),
             action("printer", "Drucken … (⌘P)", #selector(printDocument(_:))),
             action("envelope", "Per E-Mail senden", #selector(mailImage(_:))),
             action("arrow.up.forward.app", "In App öffnen", #selector(openInApp(_:))),
@@ -517,6 +518,18 @@ final class EditorController: NSWindowController, NSWindowDelegate, NSMenuItemVa
     }
 
     @objc func copyImage(_ sender: Any?) { canvas.commitText(); Output.copy(doc.shot()); Output.toast("Bild kopiert", url: nil) }
+    @objc func recognizeText(_ sender: Any?) {
+        canvas.commitText()
+        var img = doc.render()
+        // Ist ein Zuschneide-Bereich aufgezogen, nur diesen lesen
+        if let c = canvas.cropRect {
+            let px = CGRect(x: c.minX * doc.scale, y: c.minY * doc.scale, width: c.width * doc.scale, height: c.height * doc.scale).integral
+            if let part = img.cropping(to: px) { img = part }
+        }
+        OCR.recognize(img) { text in
+            if text.isEmpty { Output.toast("Kein Text erkannt", url: nil) } else { TextPanel.show(text) }
+        }
+    }
     @objc func printDocument(_ sender: Any?) { canvas.commitText(); Output.printImage(doc.shot(), window: window) }
     @objc func mailImage(_ sender: Any?) { canvas.commitText(); Output.run(.mail, doc.shot(), window: window) }
     @objc func openInApp(_ sender: Any?) { canvas.commitText(); Output.run(.app, doc.shot(), window: window) }

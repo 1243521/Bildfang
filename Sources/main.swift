@@ -23,6 +23,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         statusItem.menu = menu
         if SelfTest.runIfRequested() { return }
         registerHotKeys(showConflicts: true)
+        OCR.warmUp()
 
         // Beim ersten Start einmal die Berechtigung anfragen
         if !CGPreflightScreenCaptureAccess() { CGRequestScreenCaptureAccess() }
@@ -64,6 +65,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         case .lastRegion: Capturer.shared.start(.lastRegion)
         case .window: Capturer.shared.start(.window)
         case .fullscreen: Capturer.shared.start(.fullscreen)
+        case .ocr: Capturer.shared.start(.ocr)
         }
     }
 
@@ -81,7 +83,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 item.keyEquivalentModifierMask = HotKey.cocoa(k.mods)
                 if k.key.count > 1 { item.title += "   " + k.display }
             }
-            item.image = NSImage(systemSymbolName: ["rectangle.dashed", "arrow.counterclockwise", "macwindow", "display"][HotKeyAction.allCases.firstIndex(of: a)!], accessibilityDescription: nil)
+            item.image = NSImage(systemSymbolName: ["rectangle.dashed", "arrow.counterclockwise", "macwindow", "display", "text.viewfinder"][HotKeyAction.allCases.firstIndex(of: a)!], accessibilityDescription: nil)
             menu.addItem(item)
         }
         menu.addItem(.separator())
@@ -192,6 +194,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             item("Als Projekt speichern (bearbeitbar) …", #selector(E.saveProject(_:)), "s", [.command, .option]),
             .separator(),
             item("Bild kopieren", #selector(E.copyImage(_:)), "c", [.command, .shift]),
+            item("Text erkennen …", #selector(E.recognizeText(_:)), "t", [.command, .shift]),
             item("Per E-Mail senden …", #selector(E.mailImage(_:))),
             item("In App öffnen", #selector(E.openInApp(_:))),
             item("Teilen …", #selector(E.shareImage(_:))),

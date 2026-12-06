@@ -5,12 +5,13 @@ import UniformTypeIdentifiers
 
 /// Wohin eine Aufnahme geht (entspricht den "Zielen" in Greenshot).
 enum Dest: String, CaseIterable, Codable {
-    case editor, clipboard, file, saveAs, print, app, mail, picker
+    case editor, clipboard, ocr, file, saveAs, print, app, mail, picker
 
     var title: String {
         switch self {
         case .editor: return "Im Editor öffnen"
         case .clipboard: return "In die Zwischenablage"
+        case .ocr: return "Text erkennen und kopieren"
         case .file: return "Direkt speichern"
         case .saveAs: return "Speichern unter …"
         case .print: return "Drucken …"
@@ -23,6 +24,7 @@ enum Dest: String, CaseIterable, Codable {
         switch self {
         case .editor: return "pencil.and.outline"
         case .clipboard: return "doc.on.clipboard"
+        case .ocr: return "text.viewfinder"
         case .file: return "square.and.arrow.down"
         case .saveAs: return "square.and.arrow.down.on.square"
         case .print: return "printer"
@@ -116,13 +118,14 @@ struct HotKey: Codable, Equatable {
 }
 
 enum HotKeyAction: String, CaseIterable {
-    case region, lastRegion, window, fullscreen
+    case region, lastRegion, window, fullscreen, ocr
     var title: String {
         switch self {
         case .region: return "Bereich aufnehmen"
         case .lastRegion: return "Letzten Bereich aufnehmen"
         case .window: return "Fenster aufnehmen"
         case .fullscreen: return "Vollbild aufnehmen"
+        case .ocr: return "Text aus Bereich kopieren"
         }
     }
     var defaultKey: HotKey {
@@ -132,6 +135,7 @@ enum HotKeyAction: String, CaseIterable {
         case .lastRegion: return HotKey(keyCode: 19, mods: m, key: "2")
         case .window: return HotKey(keyCode: 20, mods: m, key: "3")
         case .fullscreen: return HotKey(keyCode: 21, mods: m, key: "4")
+        case .ocr: return HotKey(keyCode: 23, mods: m, key: "5")
         }
     }
 }
