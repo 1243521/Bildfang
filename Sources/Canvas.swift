@@ -38,6 +38,7 @@ final class CanvasView: NSView, NSTextViewDelegate, ImageAnalysisOverlayViewDele
         super.init(frame: .zero)
         clipsToBounds = true
         liveText.preferredInteractionTypes = .textSelection
+        liveText.isSupplementaryInterfaceHidden = true   // kein Live-Text-Knopf, Hervorheben läuft über ⇧⌘T
         liveText.delegate = self
         liveText.autoresizingMask = [.width, .height]
         addSubview(liveText)
@@ -90,6 +91,7 @@ final class CanvasView: NSView, NSTextViewDelegate, ImageAnalysisOverlayViewDele
             guard let self, self.doc.image === img else { return }
             let highlighted = self.liveText.selectableItemsHighlighted
             self.liveText.analysis = a
+            self.liveText.isSupplementaryInterfaceHidden = true
             self.liveText.selectableItemsHighlighted = highlighted
         }
     }

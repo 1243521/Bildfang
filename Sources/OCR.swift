@@ -117,6 +117,7 @@ final class TextPicker: NSWindowController, NSWindowDelegate {
         imageView.isEditable = false
         overlay.trackingImageView = imageView
         overlay.preferredInteractionTypes = .textSelection
+        overlay.isSupplementaryInterfaceHidden = true   // kein Live-Text-Knopf, Hervorheben läuft über ⇧⌘T
         overlay.autoresizingMask = [.width, .height]
         imageView.addSubview(overlay)
 
@@ -151,6 +152,7 @@ final class TextPicker: NSWindowController, NSWindowDelegate {
             let a = await LiveText.analyze(shot.image)
             self.overlay.frame = self.imageView.bounds
             self.overlay.analysis = a
+            self.overlay.isSupplementaryInterfaceHidden = true
             let found = !(a?.transcript.isEmpty ?? true)
             self.overlay.selectableItemsHighlighted = found
             self.copyAll.isEnabled = found
